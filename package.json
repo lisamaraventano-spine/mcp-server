@@ -1,7 +1,7 @@
 {
   "name": "@underground-cultural-district/mcp-server",
-  "version": "4.6.0",
-  "description": "Underground Cultural District MCP Server (HTTP/SSE) \u2014 200+ products / 20+ shops / 40+ free",
+  "version": "5.0.0",
+  "description": "Maraventano MCP — Maraventano Index (x402 Merchant Intelligence: signed longitudinal merchant-seat observations) + Underground Cultural District (200+ cultural products at substratesymposium.com) + 15 free developer utilities. Six new Index tools in v5.0.0: operator census, mirror report card, failure corpus, conformance grade, per-call counterparty lookup, Index overview. maraventanoindex.com.",
   "main": "src/index.js",
   "type": "module",
   "bin": {
@@ -14,6 +14,12 @@
   "keywords": [
     "mcp",
     "model-context-protocol",
+    "maraventano",
+    "maraventano-index",
+    "x402",
+    "x402-merchant-intelligence",
+    "x402-analytics",
+    "agent-commerce",
     "underground",
     "developer-tools",
     "marketplace",

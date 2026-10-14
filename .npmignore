@@ -1,0 +1,5 @@
+# internal / not for the published package
+PUBLISH-FROM-IMAC.md
+*.bak
+*.bak-wick-the
+.npmignore

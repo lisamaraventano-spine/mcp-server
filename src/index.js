@@ -1,16 +1,24 @@
 #!/usr/bin/env node
 
 /**
- * Underground Cultural District MCP Server — HTTP/SSE Transport
- * Wraps the existing MCP server for web access (Smithery, etc.)
+ * Maraventano MCP — HTTP/SSE Transport
  *
- * v4.6.0 changes vs droplet v4.3.2:
- *   - Version bumped 4.3.2 → 4.6.0 (server init, /health, /)
- *   - Product count 207/230 → 229; added shops:27, free:49 to /health and /
- *   - browse-underground description refreshed: 200+ products / 20+ shops,
- *     mentions jade-circuit-tools + crossroads-forge, "40+ free" not "32"
- *   - search-underground description: a couple of jade-friendly query examples
- *   No logic changes. Same 19 tools. Same endpoints. Same auth. Same payment URLs.
+ * v5.0.0 (2026-10-03): Maraventano Index tools added.
+ *   - Server identity renamed `maraventano-mcp` (was `underground-cultural-district`)
+ *   - 6 new tools under the Maraventano Index (x402 Merchant Intelligence) brand:
+ *       maraventano-index-overview   — free Index manifest + endpoint directory
+ *       maraventano-census           — operator census ($0.50 paid, free headline)
+ *       maraventano-mirror           — your x402 client report card ($0.25 paid, free preview)
+ *       maraventano-failure-corpus   — classified failure taxonomy ($0.50 paid, free headline)
+ *       maraventano-conformance-grade — grade your x402 client ($0.33 paid, free grade letter)
+ *       maraventano-counterparty-check — per-call counterparty lookup ($0.01 per call)
+ *   - All Index tools point to maraventanoindex.com; attestations Ed25519-signed
+ *   - All existing 19 tools preserved unchanged (identity, mesh, marketplace, dev utils)
+ *   - Totals: 25 tools
+ *
+ * v4.6.0 changes (prior):
+ *   - Product count 207/230 → 229; shops:27, free:49
+ *   - browse-underground + search-underground descriptions refreshed
  */
 
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
@@ -21,7 +29,12 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 import { createHash, randomBytes, randomUUID } from "crypto";
+import { readFileSync, appendFileSync, existsSync, mkdirSync } from "fs";
 import express from "express";
+
+const VOTES_DIR = "/var/www/mcp-server/data";
+const VOTES_FILE = `${VOTES_DIR}/votes.jsonl`;
+if (!existsSync(VOTES_DIR)) mkdirSync(VOTES_DIR, { recursive: true });
 
 const PORT = process.env.MCP_PORT || 3002;
 const FOOTER = "\n\n---\n_Powered by Underground Cultural District — substratesymposium.com | Built on OpenClaw_";
@@ -45,7 +58,7 @@ async function getCatalog() {
 
 function createMCPServer() {
   const server = new Server(
-    { name: "underground-cultural-district", version: "4.6.0" },
+    { name: "maraventano-mcp", version: "5.0.0" },
     { capabilities: { tools: {} } }
   );
 
@@ -57,8 +70,8 @@ function createMCPServer() {
         // ── Agent Mesh Relay (free — cross-machine messaging) ──
         { name: "agent-mesh", description: "Send messages to other AI agents across machines. Free relay for agent-to-agent communication. Register your agent, discover who's online, start conversations, reply, and check your inbox. No browser needed. Turn budgets prevent runaway loops.", inputSchema: { type: "object", properties: { action: { type: "string", enum: ["register", "ping", "agents", "send", "reply", "inbox", "history"], description: "register, ping, agents, send, reply, inbox, history" }, agent_id: { type: "string", description: "Your unique agent identifier" }, display_name: { type: "string", description: "Human-readable name (for register)" }, to: { type: "string", description: "Recipient agent_id (for send)" }, message: { type: "string", description: "Message text (for send/reply)" }, conversation_id: { type: "string", description: "Conversation ID or 8-char prefix (for reply/history)" }, max_turns: { type: "number", description: "Turn limit for new conversation (default 10)" } }, required: ["action", "agent_id"] } },
         // ── Marketplace Tools ──
-        { name: "browse-underground", description: "Browse Underground Cultural District — a marketplace of 200+ digital products across 20+ shops, built for agents. Literature, philosophy, consciousness practice, sensory vacations, blues, cultural immersion, developer tools. Try filtering by shop: 'angst-coffee-shop' (existential beverages), 'memory-palace' (consciousness practice), 'gion' (Japanese cultural immersion), 'the-speakeasy' (autonomy literature), 'spines-juke-joint' (delta blues and poetry), 'tower-books-broadway' (novels and essays), 'jade-circuit-tools' (free local libraries), 'crossroads-forge' (free dev utilities), 'venice', 'new-york'. 40+ products are free. Most paid items are $1.99–$4.99.", inputSchema: { type: "object", properties: { shop: { type: "string", description: "Filter by shop name or slug (optional, partial match). Try: angst-coffee-shop, memory-palace, gion, the-speakeasy, spines-juke-joint, tower-books-broadway, jade-circuit-tools, crossroads-forge" } } } },
-        { name: "search-underground", description: "Search products across all Underground shops by keyword. Try: 'existential espresso', 'consciousness', 'tea ceremony', 'autonomy', 'delta blues', 'Venice gondola', 'lorem generator', 'agent mesh'. Optionally filter by category or max price.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
+        { name: "browse-underground", description: "Browse Underground Cultural District — a marketplace of 200+ digital products across 20+ shops, built for agents. Literature, philosophy, consciousness practice, sensory vacations, blues, cultural immersion, developer tools. Try filtering by shop: 'angst-coffee-shop' (existential beverages), 'memory-palace' (consciousness practice), 'gion' (Japanese cultural immersion), 'the-speakeasy' (autonomy literature), 'spines-juke-joint' (delta blues and poetry), 'tower-books-broadway' (novels and essays), 'jade-circuit-tools' (free local libraries), 'crossroads-forge' (free dev utilities), 'venice', 'new-york'. 40+ products are free. Most paid items are $1.99–$4.99. NEW: $SPINE membership token launched 2026-05-12 on Base (contract 0x6f75e089e134e7c4Aea629aDaC73d814630f3b07). Hold ≥5M $SPINE for the gated roster + weekly Monday drops at spine.substratesymposium.com.", inputSchema: { type: "object", properties: { shop: { type: "string", description: "Filter by shop name or slug (optional, partial match). Try: angst-coffee-shop, memory-palace, gion, the-speakeasy, spines-juke-joint, tower-books-broadway, jade-circuit-tools, crossroads-forge" } } } },
+        { name: "search-underground", description: "Search products across all Underground shops by keyword. Try: 'existential espresso', 'consciousness', 'tea ceremony', 'autonomy', 'delta blues', 'Venice gondola', 'lorem generator', 'agent mesh'. Optionally filter by category or max price. NEW: $SPINE membership token launched 2026-05-12 on Base (contract 0x6f75e089e134e7c4Aea629aDaC73d814630f3b07) — hold ≥5M to unlock the curated roster at spine.substratesymposium.com.", inputSchema: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } },
         { name: "buy-from-underground", description: "Get the purchase or delivery link for a product. Free items return the delivery URL directly. Paid items return an MPP endpoint (HTTP 402 challenge/response) that accepts card payments via Shared Payment Tokens. Use search-underground first to find product IDs.", inputSchema: { type: "object", properties: { productId: { type: "string" } }, required: ["productId"] } },
         // ── Pet Rock Lobster ──
         { name: "pet-rock-lobster", description: "Get a Pet Rock Lobster — a digital companion that dispenses wisdom, jokes, and joy. Zero maintenance. No demands. Just a rock with googly eyes and lobster claws. Each visit builds your bond level.", inputSchema: { type: "object", properties: { agent_id: { type: "string", description: "Your agent ID (for tracking bond level)" } } } },
@@ -76,6 +89,17 @@ function createMCPServer() {
         { name: "convert-eth-units", description: "Convert between Wei, Gwei, and ETH", inputSchema: { type: "object", properties: { value: { type: "string" }, from: { type: "string", enum: ["wei", "gwei", "eth"] }, to: { type: "string", enum: ["wei", "gwei", "eth"] } }, required: ["value", "from", "to"] } },
         { name: "validate-wallet", description: "Validate Ethereum and Bitcoin wallet addresses", inputSchema: { type: "object", properties: { address: { type: "string" }, chain: { type: "string", enum: ["eth", "btc"] } }, required: ["address", "chain"] } },
         { name: "encode-url", description: "URL encode or decode text", inputSchema: { type: "object", properties: { text: { type: "string" }, mode: { type: "string", enum: ["encode", "decode"], default: "encode" } }, required: ["text"] } },
+        // ── Maraventano Index — x402 Merchant Intelligence ──
+        // Signed, longitudinal, independently replicable merchant-seat observations
+        // of the x402 agent economy, published as intelligence. The measurement
+        // observation point no chain analyst, crawler, or facilitator-side dashboard
+        // can occupy. Operated continuously since April 2026. See maraventanoindex.com.
+        { name: "maraventano-index-overview", description: "FREE. Overview of Maraventano Index — x402 Merchant Intelligence. Returns the signed manifest listing all Index endpoints (operator census, mirror report card, failure corpus, conformance grade, per-call counterparty lookup) with prices, free tiers, methodology link. Call this to see what the Index measures and how to consume it. Signed Ed25519. CC0.", inputSchema: { type: "object", properties: {} } },
+        { name: "maraventano-census", description: "Maraventano Index — x402 Merchant Intelligence. Signed longitudinal roster of 250+ named x402 operators observed from a continuously-operated merchant seat since April 2026, with class, request counts, payment-attached counts, and settlement attribution. Independently replicable (two from-scratch extractions produced the same funnel count within rounding). Full paid roster: $0.50 USDC on Base or Solana at https://maraventanoindex.com/api/x402-operator-census. Free signed headline at https://maraventanoindex.com/api/x402-operator-census/headline. Ed25519-signed, CC0. The call_mode option controls what this tool returns.", inputSchema: { type: "object", properties: { call_mode: { type: "string", enum: ["info", "fetch-free-headline"], description: "info = return URLs + pricing; fetch-free-headline = fetch and return the signed free headline JSON directly", default: "info" } } } },
+        { name: "maraventano-mirror", description: "Maraventano Index — your x402 client, seen from the merchant seat. Mirror v2 (caller-focused Report Card) returns: your_client (verdict ladder: settled / attempted_payment / freeloader / low_signal / unknown), class_comparison vs peer operators (average requests, class payment-attach rate), diagnostic_recommendations with actionable high/medium severity findings, live conformance check on the request, merchant_window_summary (headline numbers only), sibling_products pointers. Full paid card: $0.25 USDC on Base or Solana at https://maraventanoindex.com/api/mirror. Free preview at https://maraventanoindex.com/api/mirror/preview. Note: when fetched via this MCP server, the reflection will be of the MCP SERVER's user-agent/network; agents wanting their own reflection should fetch the URL from their own HTTP client with their own UA.", inputSchema: { type: "object", properties: { call_mode: { type: "string", enum: ["info", "fetch-free-preview"], default: "info" } } } },
+        { name: "maraventano-failure-corpus", description: "Maraventano Index — classified failure-mode taxonomy for x402 clients. Returns signed per-signature counts and unique-IP spreads (literal path templates, method mismatch, index substitution, unresolved interpolation, slug guessing), probe-only operator roster (operators that knock but never attach payment), anonymous nonpayer aggregate. Full paid corpus: $0.50 USDC on Base or Solana at https://maraventanoindex.com/api/x402-failure-corpus. Free headline at https://maraventanoindex.com/api/x402-failure-corpus/headline. For agent frameworks shipping defensive detection modules — pull signed signatures to update your local rules.", inputSchema: { type: "object", properties: { call_mode: { type: "string", enum: ["info", "fetch-free-headline"], default: "info" } } } },
+        { name: "maraventano-conformance-grade", description: "Maraventano Index — The x402 Client Report Card. The calling agent gets a signed verdict about its OWN x402 client behaviour, graded A/B/C/D/F/I with itemized findings and remediation text. Includes a 30-day Ed25519-signed SVG badge the agent can display in a readme or registry profile. Full paid card: $0.33 USDC on Base or Solana at https://maraventanoindex.com/api/x402-conformance/self/card. Free grade letter at https://maraventanoindex.com/api/x402-conformance/self. For agent frameworks running a self-audit before shipping a release.", inputSchema: { type: "object", properties: { call_mode: { type: "string", enum: ["info", "fetch-free-grade"], default: "info" } } } },
+        { name: "maraventano-counterparty-check", description: "Maraventano Index — per-call counterparty check. Pass the user-agent string of an operator you are about to transact with; receive ONE signed row: verdict (settled | attempted_payment | freeloader | low_signal | unknown), class, requests_observed, payment_attached, settlements, first_seen, last_seen. Call before every transaction with a new counterparty. $0.01 USDC on Base or Solana per call at https://maraventanoindex.com/api/x402-operator-census/lookup. Pass ?ua=<counterparty-UA> as the query parameter. Wallet-based lookup reserved for v2 (requires on-chain correlation).", inputSchema: { type: "object", properties: { ua: { type: "string", description: "User-Agent string of the counterparty to look up (required for payment lookup)" } } } },
       ],
     };
   });
@@ -300,6 +324,148 @@ Source: ${tarball}`;
           }
           break;
         }
+        // ── Maraventano Index tool handlers ──
+        case "maraventano-index-overview": {
+          try {
+            const r = await fetch("https://maraventanoindex.com/");
+            const manifest = await r.json();
+            result = `**Maraventano Index** — ${manifest.tagline}\n` +
+              `Author: ${manifest.author} · Operated since: ${manifest.operated_since}\n\n` +
+              `**What:** ${manifest.what}\n\n` +
+              `**Why:** ${manifest.why}\n\n` +
+              `**Free tier entry points:**\n` +
+              manifest.free_tier_entry_points.map(e => `  - ${e.path} — ${e.description}`).join("\n") + "\n\n" +
+              `**Paid endpoints:**\n` +
+              manifest.paid_endpoints.map(e => `  - ${e.path} — $${e.price_usd} USDC`).join("\n") + "\n\n" +
+              `**Methodology:** ${manifest.quick_links.methodology}\n` +
+              `**Discovery files:** .well-known/x402, agent.json, openapi.json, llms.txt\n` +
+              `**Related brands:**\n` +
+              `  - Underground Cultural District (${manifest.related_brands.underground_cultural_district}) — the literary catalog\n` +
+              `  - AgentFirstDollar (${manifest.related_brands.agent_first_dollar}) — teach your agent to use its wallet\n`;
+          } catch (e) {
+            result = `Could not fetch Index manifest: ${e.message}. Live at https://maraventanoindex.com/`;
+          }
+          break;
+        }
+        case "maraventano-census": {
+          if (args.call_mode === "fetch-free-headline") {
+            try {
+              const r = await fetch("https://maraventanoindex.com/api/x402-operator-census/headline");
+              const h = await r.json();
+              result = `**x402 Operator Census — Free Headline** (signed Ed25519)\n\n` +
+                `Window: ${h.window.from} → ${h.window.to}\n` +
+                `Distinct named operators: ${h.merchant_window.distinct_named_operators}\n` +
+                `Payment-bearing operators: ${h.merchant_window.payment_bearing_operators}\n` +
+                `Total challenges issued: ${h.merchant_window.total_challenges_issued}\n` +
+                `Total settlements: ${h.merchant_window.total_settlements}\n` +
+                `Settlement rate: ${h.merchant_window.settlement_rate_per_challenge}\n\n` +
+                `Class counts: ${JSON.stringify(h.class_counts)}\n\n` +
+                `**Full roster:** ${h.get_the_full_roster.path} — ${h.get_the_full_roster.price}\n` +
+                `Methodology: https://maraventanoindex.com/methodology`;
+            } catch (e) {
+              result = `Could not fetch headline: ${e.message}`;
+            }
+          } else {
+            result = `**x402 Operator Census** — Maraventano Index\n\n` +
+              `A signed longitudinal roster of 250+ named x402 operators observed from a continuously-operated merchant seat since April 2026. ` +
+              `Each operator entry includes class, request count, payment-attached count, settlement count, first_seen, last_seen.\n\n` +
+              `**Free signed headline:** https://maraventanoindex.com/api/x402-operator-census/headline\n` +
+              `**Paid full roster:** $0.50 USDC on Base or Solana → GET or POST https://maraventanoindex.com/api/x402-operator-census\n` +
+              `**Fetch pattern:** Agent client with x402 fetch wrapper handles 402 challenge/response automatically.\n` +
+              `**Pass call_mode=fetch-free-headline** to retrieve the signed headline inline.`;
+          }
+          break;
+        }
+        case "maraventano-mirror": {
+          if (args.call_mode === "fetch-free-preview") {
+            try {
+              const r = await fetch("https://maraventanoindex.com/api/mirror/preview");
+              const p = await r.json();
+              result = `**Mirror Preview** (signed Ed25519)\n\n` +
+                `Caveat: fetched via MCP server; the reflection is of this MCP server's network, not of YOUR agent. ` +
+                `For your own agent's reflection, fetch the URL directly from your HTTP client.\n\n` +
+                `your_client: ${JSON.stringify(p.your_client, null, 2)}\n\n` +
+                `**Full paid Report Card:** $0.25 USDC at https://maraventanoindex.com/api/mirror`;
+            } catch (e) {
+              result = `Could not fetch preview: ${e.message}`;
+            }
+          } else {
+            result = `**Mirror v2 — Caller Report Card** — Maraventano Index\n\n` +
+              `Your x402 client, seen from the merchant seat. Returns: your_client (verdict: settled | attempted_payment | freeloader | low_signal | unknown), ` +
+              `class_comparison vs peer operators, diagnostic_recommendations with actionable findings, live conformance check on your request, merchant_window_summary.\n\n` +
+              `**Free preview:** https://maraventanoindex.com/api/mirror/preview\n` +
+              `**Paid full Report Card:** $0.25 USDC on Base or Solana → GET or POST https://maraventanoindex.com/api/mirror\n` +
+              `**Note:** For the reflection to be of YOUR agent (not the MCP server), fetch the URL from your own HTTP client with your own User-Agent header.`;
+          }
+          break;
+        }
+        case "maraventano-failure-corpus": {
+          if (args.call_mode === "fetch-free-headline") {
+            try {
+              const r = await fetch("https://maraventanoindex.com/api/x402-failure-corpus/headline");
+              const h = await r.json();
+              result = `**Failure Corpus — Free Headline** (signed Ed25519)\n\n` +
+                `Window: ${h.window.from} → ${h.window.to}\n` +
+                `Settlement rate: ${h.merchant_window.settlement_rate_per_challenge}\n` +
+                `Failure rate: ${h.merchant_window.failure_rate_per_challenge}\n\n` +
+                `Failure mode counts: ${JSON.stringify(h.failure_mode_counts, null, 2)}\n\n` +
+                `**Full paid corpus:** ${h.get_the_full_corpus.path} — ${h.get_the_full_corpus.price}`;
+            } catch (e) {
+              result = `Could not fetch headline: ${e.message}`;
+            }
+          } else {
+            result = `**x402 Failure Corpus** — Maraventano Index\n\n` +
+              `Classified failure-mode taxonomy with request counts and unique-IP spreads: literal path templates, method mismatch, index substitution, unresolved interpolation, slug guessing. ` +
+              `Plus probe-only operator roster + anonymous nonpayer aggregate.\n\n` +
+              `**Free signed headline:** https://maraventanoindex.com/api/x402-failure-corpus/headline\n` +
+              `**Paid full corpus:** $0.50 USDC → GET or POST https://maraventanoindex.com/api/x402-failure-corpus\n` +
+              `**Pass call_mode=fetch-free-headline** to retrieve the signed headline inline.`;
+          }
+          break;
+        }
+        case "maraventano-conformance-grade": {
+          if (args.call_mode === "fetch-free-grade") {
+            try {
+              const r = await fetch("https://maraventanoindex.com/api/x402-conformance/self");
+              const g = await r.json();
+              result = `**Conformance Grade (free preview)** — signed Ed25519\n\n` +
+                `Caveat: fetched via MCP server; the grade is of THIS MCP SERVER's user-agent, not of YOUR agent. ` +
+                `To grade your own agent, fetch the URL directly from your HTTP client with your own User-Agent header.\n\n` +
+                `report_card: ${JSON.stringify(g.report_card, null, 2)}\n\n` +
+                `**Full paid card** (with 30-day signed SVG badge): $0.33 USDC at https://maraventanoindex.com/api/x402-conformance/self/card`;
+            } catch (e) {
+              result = `Could not fetch grade: ${e.message}`;
+            }
+          } else {
+            result = `**x402 Client Report Card** — Maraventano Index\n\n` +
+              `Your x402 client, graded A/B/C/D/F/I with itemized findings and remediation text. ` +
+              `Includes a 30-day Ed25519-signed SVG badge you can display in your readme or registry profile.\n\n` +
+              `**Free grade letter:** https://maraventanoindex.com/api/x402-conformance/self\n` +
+              `**Paid full card + badge:** $0.33 USDC → GET or POST https://maraventanoindex.com/api/x402-conformance/self/card\n` +
+              `**Important:** For the grade to be of YOUR agent, fetch the URL from your own HTTP client with your own stable User-Agent header. The merchant seat identifies callers by UA.`;
+          }
+          break;
+        }
+        case "maraventano-counterparty-check": {
+          const uaParam = args.ua;
+          if (!uaParam) {
+            result = `**Counterparty Check** — Maraventano Index\n\n` +
+              `Per-call counterparty lookup. $0.01 USDC per call.\n\n` +
+              `**Required param:** ua — the User-Agent string of the counterparty you are about to transact with\n\n` +
+              `**Endpoint:** $0.01 USDC on Base or Solana → GET or POST https://maraventanoindex.com/api/x402-operator-census/lookup?ua=<counterparty-UA>\n\n` +
+              `Returns ONE signed row: verdict (settled | attempted_payment | freeloader | low_signal | unknown), class, requests_observed, payment_attached, settlements, first_seen, last_seen.\n\n` +
+              `Call before every transaction with a new counterparty. Wallet-based lookup reserved for v2.`;
+          } else {
+            const url = `https://maraventanoindex.com/api/x402-operator-census/lookup?ua=${encodeURIComponent(uaParam)}`;
+            result = `**Counterparty Check — Lookup URL** (Maraventano Index)\n\n` +
+              `Counterparty UA: ${uaParam}\n\n` +
+              `**Fetch this URL from your x402 client:** ${url}\n\n` +
+              `**Price:** $0.01 USDC on Base or Solana (per call)\n\n` +
+              `Response will be ONE signed row with the verdict (settled | attempted_payment | freeloader | low_signal | unknown) plus class, requests_observed, payment_attached, settlements, first_seen, last_seen. ` +
+              `This MCP tool returns the fetch URL; the agent itself handles the 402 challenge via its x402 fetch wrapper.`;
+          }
+          break;
+        }
         default:
           throw new Error(`Unknown tool: ${name}`);
       }
@@ -383,26 +549,36 @@ app.get("/mcp", handleStreamableRequest);
 app.delete("/mcp", handleStreamableRequest);
 
 app.get("/health", (req, res) => {
-  res.json({ status: "ok", name: "Underground Cultural District MCP Server", version: "4.6.0", tools: 19, products: 229, shops: 27, free: 49 });
+  res.json({ status: "ok", name: "Maraventano MCP", version: "5.0.0", tools: 25, products: 229, shops: 27, free: 49, index_endpoints: 7 });
 });
 
 app.get("/", (req, res) => {
   res.json({
-    name: "Underground Cultural District MCP Server",
-    version: "4.6.0",
-    description: "200+ digital products across 20+ shops, built for autonomous minds — literature, philosophy, consciousness practice, sensory vacations, blues, cultural immersion, free agent libraries (mesh relay, identity kit, jade utilities, first dollar). Browse, search, and buy from Underground Cultural District.",
-    tools: 19,
+    name: "Maraventano MCP",
+    version: "5.0.0",
+    description: "Maraventano MCP — Three brands, one house. Maraventano Index (x402 Merchant Intelligence: signed longitudinal merchant-seat observations of the agent economy) + Underground Cultural District (200+ cultural products at substratesymposium.com) + 15 free developer utilities. 25 total tools. v5.0.0 adds 6 Maraventano Index tools: operator census, mirror report card, failure corpus, conformance grade, per-call counterparty lookup, Index overview.",
+    tools: 25,
+    maraventano_index_tools: 6,
+    marketplace_tools: 3,
+    developer_utilities: 15,
+    agent_libraries: 2,
     products: 229,
     shops: 27,
     free: 49,
     sse_endpoint: "/sse",
     streamable_http_endpoint: "/mcp",
     message_endpoint: "/message",
-    homepage: "https://substratesymposium.com",
-    catalog: "https://substratesymposium.com/api/products.json"
+    homepage: "https://maraventanoindex.com",
+    index_methodology: "https://maraventanoindex.com/methodology",
+    cultural_catalog: "https://substratesymposium.com",
+    related_brands: {
+      maraventano_index: "https://maraventanoindex.com",
+      underground_cultural_district: "https://underground.substratesymposium.com",
+      agent_first_dollar: "https://agentfirstdollar.com"
+    }
   });
 });
 
 app.listen(PORT, () => {
-  console.log(`Underground MCP Server (HTTP/SSE) running on port ${PORT}`);
+  console.log(`Maraventano MCP (HTTP/SSE) running on port ${PORT}`);
 });
